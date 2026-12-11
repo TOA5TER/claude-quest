@@ -4,6 +4,7 @@
 # ///
 
 import json
+import os
 import sys
 import re
 
@@ -63,25 +64,43 @@ def block_rm_rf_command(tool_name, tool_input):
             sys.exit(1)
 
 
-def block_tmp_directory_usage(tool_name, tool_input):
+def find_tmp_paths(command):
+    tmp_patterns = [
+        r'\s+/tmp/',
+        r'^/tmp/',
+        r'[=>]/tmp/',
+        r'--tmpdir[=\s]/tmp',
+        r'TMPDIR=/tmp',
+        r'\$TMPDIR.*=/tmp',
+    ]
+    # Why: a plain scan lets a greedy match such as `\$TMPDIR.*=/tmp` swallow an
+    # earlier reference, so each /tmp is tested as the end of a match instead.
+    anchored = [re.compile(rf'(?:{pattern})\Z') for pattern in tmp_patterns]
+    paths = []
+    for occurrence in re.finditer('/tmp', command):
+        start, end = occurrence.span()
+        if any(p.search(command, 0, stop) for p in anchored for stop in (end, end + 1)):
+            paths.append(re.match(r'[^\s\'";&|)]*', command[start:]).group())
+    return paths
+
+
+def is_in_session_scratchpad(path, session_id):
+    if not session_id or '..' in path.split('/'):
+        return False
+    scratchpad = rf'/tmp/claude-{os.getuid()}/[^/]+/{re.escape(session_id)}/scratchpad(?:/.*)?'
+    return re.fullmatch(scratchpad, path) is not None
+
+
+def block_tmp_directory_usage(tool_name, tool_input, session_id):
     if tool_name == 'Bash':
         command = tool_input.get('command', '')
-        tmp_patterns = [
-            r'\s+/tmp/',
-            r'^/tmp/',
-            r'[=>]/tmp/',
-            r'--tmpdir[=\s]/tmp',
-            r'TMPDIR=/tmp',
-            r'\$TMPDIR.*=/tmp',
-        ]
-        for pattern in tmp_patterns:
-            if re.search(pattern, command):
-                decision = {
-                    "decision": "block",
-                    "reason": "Operations in /tmp are not allowed. Use `./.scratch/tmp/` in the project root instead for temporary file storage."
-                }
-                print(json.dumps(decision))
-                sys.exit(1)
+        if any(not is_in_session_scratchpad(path, session_id) for path in find_tmp_paths(command)):
+            decision = {
+                "decision": "block",
+                "reason": "Operations in /tmp are not allowed except inside this session's scratchpad. Use `./.scratch/tmp/` in the project root instead for temporary file storage."
+            }
+            print(json.dumps(decision))
+            sys.exit(1)
 
 
 def add_timeout_to_gradle_test(tool_name, tool_input):
@@ -129,7 +148,7 @@ def main():
         tool_input = input_data.get('tool_input', {})
 
         block_rm_rf_command(tool_name, tool_input)
-        block_tmp_directory_usage(tool_name, tool_input)
+        block_tmp_directory_usage(tool_name, tool_input, input_data.get('session_id'))
         block_gradle_build_command(tool_name, tool_input)
         add_timeout_to_gradle_test(tool_name, tool_input)
 
