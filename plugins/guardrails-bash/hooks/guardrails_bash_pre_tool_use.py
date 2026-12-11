@@ -73,8 +73,7 @@ def find_tmp_references(command, quotes=''):
         r'TMPDIR=/tmp',
         r'\$TMPDIR.*=/tmp',
     ]
-    # Why: a plain scan lets a greedy match such as `\$TMPDIR.*=/tmp` swallow an
-    # earlier reference, so each /tmp is tested as the end of a match instead.
+    # Why: a plain scan lets a greedy pattern swallow an earlier /tmp reference.
     anchored = [re.compile(rf'(?:{pattern.replace("/tmp", quotes + "/tmp")})\Z') for pattern in tmp_patterns]
     starts = []
     for occurrence in re.finditer('/tmp', command):
@@ -155,8 +154,7 @@ def quoted_reference_escapes_scratchpad(command, start, session_id):
 
 def is_tmp_usage_allowed(command, session_id):
     unquoted = find_tmp_references(command)
-    # Why: a quoted /tmp path alone is not matched by the rule, but one that
-    # starts in the scratchpad must not be a way out of it.
+    # Why: quoted /tmp paths are not matched, so they must not escape the scratchpad.
     quoted = set(find_tmp_references(command, '[\'"]*')) - set(unquoted)
     return (
         all(reference_stays_in_scratchpad(command, start, session_id) for start in unquoted)
