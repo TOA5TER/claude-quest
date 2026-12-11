@@ -63,6 +63,31 @@ for line in "$(printf '%s\n' "$PHASE6" | grep -F -- 'necessary precondition for 
   need "$line" "APPROVE/REQUEST_CHANGES condition" "acceptance criterion"
 done
 
+# Why: the aggressive-failure rules sit far above Phase 5, so the exception must be stated before a tester reads them.
+accountability="$(awk '/^### Your Accountability as Tester$/{f=1;next} /^- \*\*If you see an error/{f=0} f' "$SKILL")"
+need "$accountability" "text above the error-is-a-failure rules" \
+  "unavailable browser" "Deadlines" "NOT RUN" "no open-ended investigation" "recovery attempt" "not an intermittent FAIL"
+
+# Why: with no stated criteria, "every criterion has a scenario that ran" is true even when nothing ran.
+need "$counting" "Not-run counting paragraph" \
+  "no story acceptance criteria" "PR description's expected behaviors are the criteria" "at least one functional scenario"
+for line in "$(printf '%s\n' "$PHASE6" | grep -F -- 'necessary precondition for an APPROVE')" \
+  "$(printf '%s\n' "$PHASE7" | grep -F -- '- **APPROVE**')"; do
+  need "$line" "APPROVE condition" "at least one functional scenario"
+done
+need "$(printf '%s\n' "$PHASE7" | grep -F -- '- **REQUEST_CHANGES**')" "REQUEST_CHANGES condition" "no functional scenario ran"
+
+# Why: a timed-out install with no stated outcome gets retried forever.
+need "$SECTION" "timed-out install rule" \
+  "A timed-out non-browser install is not retried" "each scenario that depends on it is FAIL" \
+  "revert-check Project Setup" "not possible"
+
+# Why: a down app must stay a FAIL, not be excused as a missing browser.
+need "$SECTION" "browser rule scope" \
+  "Installs, background commands and browser checks each have a deadline." \
+  "fails to launch or acquire the browser" "navigation error because the app is down" "is FAIL"
+case "$SECTION" in *"Every wait in a test run"*) fail "deadlines subsection claims every wait has a deadline" ;; esac
+
 need "$(awk '/^## The test round$/{f=1;next} /^##/{f=0} f' "$TESTER_AGENT")" "tester.md test round" \
   "Deadlines: Installs, Background Commands and Browsers" "testing-prs"
 need "$(cat "$PLUGIN_CLAUDE")" "plugin CLAUDE.md" "tests/test_tester_deadlines.sh"

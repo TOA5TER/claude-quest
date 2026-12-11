@@ -56,6 +56,8 @@ The developer has already deployed this change to dev and verified it against li
 
 You are not here to give the PR a soft pass — you are here to find out if it works. Be aggressive:
 
+One exception to the rules below: an unavailable browser follows the "Deadlines: Installs, Background Commands and Browsers" subsection in Phase 5. Record it as NOT RUN with no open-ended investigation, and a browser that works after the single recovery attempt is not an intermittent FAIL.
+
 - **If you see an error, call it out.** Do not soften it, do not say "this might be environment-specific." An error is a failure.
 - **Never assume something works in production that fails in dev.** Test environments exist to catch real problems. If it fails here, it is broken.
 - **Do not rationalize failures away.** "Could work," "might be fine," "probably passes in prod" are not acceptable conclusions. Verify or mark as FAIL.
@@ -281,7 +283,7 @@ For each scenario:
 
 ### Deadlines: Installs, Background Commands and Browsers
 
-Every wait in a test run has a deadline.
+Installs, background commands and browser checks each have a deadline.
 
 **Installs.** These apply to every install in the run, including worktree Project Setup.
 
@@ -290,11 +292,14 @@ Every wait in a test run has a deadline.
 | A browser install (`playwright install` in any form) | `timeout 180` | 200000 ms |
 | Any other install: anything that downloads or installs packages, dependencies, tools or system libraries, for example `npm ci`, `pip install`, `uv sync`, `poetry install`, `bundle install`, `apt-get install`, `npx playwright install-deps` | `timeout 600` | 620000 ms |
 
+A timed-out non-browser install is not retried, and each scenario that depends on it is FAIL with the install's last output line. The exception is the revert-check Project Setup, whose timeout makes the revert-the-fix check `not possible`.
+
 **Background commands.** A command you started is in the background when it outlived its tool timeout, ends in `&`, or was started as a background task. Never wait on it with `sleep`, `wait` or a loop that does not re-read its state. Check it at most 30 seconds apart, and in each check read whether the process is alive, its exit code if it ended, and the last lines of its output.
 
 **Passed deadline.** When a background command passes its deadline (an install deadline above, or the browser budget below), stop that process and record the outcome with its last output line.
 
-**Unavailable browser.** When a scenario's first browser action fails (an MCP browser error such as "Browser is already in use", a missing executable, or a launch error), do not apply the open-ended "stop and investigate" rule:
+**Unavailable browser.** When a scenario's first browser action fails to launch or acquire the browser (an MCP browser error such as "Browser is already in use", a missing executable, or a launch error), do not apply the open-ended "stop and investigate" rule. A failure after the browser is running, such as a navigation error because the app is down, is not this case: that scenario is FAIL.
+
 
 1. Make at most one recovery attempt: one retry of the MCP action, or one browser install under the browser install deadline.
 2. If the browser still fails, record the scenario as `not run: browser unavailable: <first error line>` no later than 5 minutes after that first failure, then go on to the next scenario.
@@ -442,13 +447,13 @@ If Phase 5 produced **3 or more independent test failures** across different sub
 
 **Test Integrity counting.** `PASS` and `FAIL` bullets count toward `{X}/{Y} tests passed`; `N/A` and `not possible` do not. A `FAIL` is also listed under `## Failures` with the `[Test: Test Integrity]` tag and makes the verdict REQUEST_CHANGES; `N/A` and `not possible` never block an APPROVE.
 
-**Not-run counting.** A scenario that did not run is listed in its report section with a `[NOT RUN]` marker, does not count toward `{X}/{Y} tests passed`, and is counted in the Summary's `{N} not run` (`0 not run` when every scenario ran). If an acceptance criterion has no scenario that ran, the recommendation is REQUEST CHANGES (verdict REQUEST_CHANGES), and `## Failures` lists that criterion with the `[Test: <section>]` tag of the report section holding its first not-run scenario, and text starting `not run: browser unavailable`.
+**Not-run counting.** A scenario that did not run is listed in its report section with a `[NOT RUN]` marker, does not count toward `{X}/{Y} tests passed`, and is counted in the Summary's `{N} not run` (`0 not run` when every scenario ran). If an acceptance criterion has no scenario that ran, the recommendation is REQUEST CHANGES (verdict REQUEST_CHANGES), and `## Failures` lists that criterion with the `[Test: <section>]` tag of the report section holding its first not-run scenario, and text starting `not run: browser unavailable`. When there are no story acceptance criteria, the PR description's expected behaviors are the criteria. APPROVE also requires at least one functional scenario (Happy Path, Error Scenarios or UX Verification) to have run, even when no criteria are stated.
 
 **Test round.** Set `{R}` to 1 plus the number of earlier reviews on the PR whose body starts with `## Test Report`. In a Local Mode or approval-only round, `{R}` is the N of the `test-round-N.md` note being written.
 
 **Review Precision.** Raised is the number of `## Failures` items carrying that row's tag in this report. Verifier-dropped is `n/a` in every row. Developer-disputed counts the items tagged `[Test: <section>]` in `## Disputed Findings` sections posted after the latest earlier test report by the trusted authors defined in `skills/reviewing-prs/SKILL.md` Re-Review Mode "Disputes" (PR conversation comments; in Local Mode and approval-only mode, the fix note for the previous test round), in the row of that section. Every row is always printed, with `0` where nothing was counted. The round line and the table live only in the report text; add no checkpoint field, file, label or PM field.
 
-**A successful dev deploy run on current HEAD is a necessary precondition for an APPROVE recommendation.** The recommendation may be APPROVE only if a dev deploy CI run reached conclusion `success` on the PR branch's current HEAD — either the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt and the report shows the verification command and output per the Dev Deploy CI Exemption section above) **and** all test scenarios that ran passed, with every acceptance criterion covered by at least one scenario that ran. Missing, stale, or invalid developer evidence on a non-exempt repo, a deploy failure, a missing/unrunnable deploy CI on a non-exempt repo, a non-`success` deploy CI conclusion, a local-only deploy, or an exemption claim missing its verification line yields **REQUEST CHANGES** regardless of any local validation.
+**A successful dev deploy run on current HEAD is a necessary precondition for an APPROVE recommendation.** The recommendation may be APPROVE only if a dev deploy CI run reached conclusion `success` on the PR branch's current HEAD — either the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt and the report shows the verification command and output per the Dev Deploy CI Exemption section above) **and** all test scenarios that ran passed, with every acceptance criterion covered by at least one scenario that ran and at least one functional scenario having run. Missing, stale, or invalid developer evidence on a non-exempt repo, a deploy failure, a missing/unrunnable deploy CI on a non-exempt repo, a non-`success` deploy CI conclusion, a local-only deploy, or an exemption claim missing its verification line yields **REQUEST CHANGES** regardless of any local validation.
 
 ---
 
@@ -472,8 +477,8 @@ gh api repos/{owner}/{repo}/pulls/{PR_NUMBER}/reviews -f event="REQUEST_CHANGES"
 ### Submit
 
 Submit formal GitHub review using the actual PR number:
-- **APPROVE** (`gh pr review {PR_NUMBER} --approve`) only if a dev deploy CI run concluded `success` on current HEAD — the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt with a verified exemption claim) **and** all tests that ran pass **and** every acceptance criterion has at least one scenario that ran
-- **REQUEST_CHANGES** (`gh pr review {PR_NUMBER} --request-changes`) if the dev deploy gate was not satisfied on a non-exempt repo (developer evidence missing, stale, or invalid, deploy failed, no runnable deploy CI, non-`success` conclusion, or local-only deploy), if an exemption claim is missing its verification line, **or** any test fails, **or** an acceptance criterion has no scenario that ran
+- **APPROVE** (`gh pr review {PR_NUMBER} --approve`) only if a dev deploy CI run concluded `success` on current HEAD — the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt with a verified exemption claim) **and** all tests that ran pass **and** every acceptance criterion has at least one scenario that ran **and** at least one functional scenario ran
+- **REQUEST_CHANGES** (`gh pr review {PR_NUMBER} --request-changes`) if the dev deploy gate was not satisfied on a non-exempt repo (developer evidence missing, stale, or invalid, deploy failed, no runnable deploy CI, non-`success` conclusion, or local-only deploy), if an exemption claim is missing its verification line, **or** any test fails, **or** an acceptance criterion has no scenario that ran, **or** no functional scenario ran
 
 A successful dev deploy CI run is a precondition for both APPROVE and the `tested-in-dev` label below. Never APPROVE + `tested-in-dev` without it.
 
