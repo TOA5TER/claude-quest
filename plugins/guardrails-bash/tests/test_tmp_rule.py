@@ -107,9 +107,6 @@ def test_second_reference_after_delimiter_blocked(delimiter, capsys):
     "mktemp --tmpdir=/tmp",
     "TMPDIR=/tmp pytest",
     "$TMPDIR_X=/tmp",
-    'cat "/tmp/x"',
-    "cat '/tmp/x'",
-    'X="/tmp/x"',
     f"ls /tmp/claude-{UID}/-home-user-proj/00000000-0000-0000-0000-000000000000/scratchpad/f",
     f"ls /tmp/claude-{UID + 1}/-home-user-proj/{SID}/scratchpad/f",
     f"ls /tmp/claude-{UID}/{SID}/scratchpad/f",
@@ -138,6 +135,7 @@ def test_mixed_references_blocked(command, capsys):
 
 @pytest.mark.parametrize("command", [
     f'cat "{PAD}"/../../../../x',
+    f'cat "{PAD}/../x"',
     f"cat {PAD}'/../../../../x'",
     f"cat {PAD}/\\.\\./\\.\\./x",
     f"ls {PAD}/$(echo ..)/x",

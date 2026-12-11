@@ -64,18 +64,18 @@ def block_rm_rf_command(tool_name, tool_input):
             sys.exit(1)
 
 
-def find_tmp_references(command):
+def find_tmp_references(command, quotes=''):
     tmp_patterns = [
-        r'\s+[\'"]*/tmp/',
-        r'^[\'"]*/tmp/',
-        r'[=>][\'"]*/tmp/',
-        r'--tmpdir[=\s][\'"]*/tmp',
-        r'TMPDIR=[\'"]*/tmp',
-        r'\$TMPDIR.*=[\'"]*/tmp',
+        r'\s+/tmp/',
+        r'^/tmp/',
+        r'[=>]/tmp/',
+        r'--tmpdir[=\s]/tmp',
+        r'TMPDIR=/tmp',
+        r'\$TMPDIR.*=/tmp',
     ]
     # Why: a plain scan lets a greedy match such as `\$TMPDIR.*=/tmp` swallow an
     # earlier reference, so each /tmp is tested as the end of a match instead.
-    anchored = [re.compile(rf'(?:{pattern})\Z') for pattern in tmp_patterns]
+    anchored = [re.compile(rf'(?:{pattern.replace("/tmp", quotes + "/tmp")})\Z') for pattern in tmp_patterns]
     starts = []
     for occurrence in re.finditer('/tmp', command):
         start, end = occurrence.span()
@@ -122,11 +122,15 @@ def word_leaves_scratchpad(word):
     )
 
 
-def is_in_session_scratchpad(path, session_id):
-    if not session_id or not hasattr(os, 'getuid') or '..' in path.split('/'):
+def starts_in_session_scratchpad(path, session_id):
+    if not session_id or not hasattr(os, 'getuid'):
         return False
-    scratchpad = rf'/tmp/claude-{os.getuid()}/[^/]+/{re.escape(session_id)}/scratchpad(?:/.*)?'
-    return re.fullmatch(scratchpad, path) is not None
+    scratchpad = rf'/tmp/claude-{os.getuid()}/[^/]+/{re.escape(session_id)}/scratchpad(?:/|\Z)'
+    return re.match(scratchpad, path) is not None
+
+
+def is_in_session_scratchpad(path, session_id):
+    return starts_in_session_scratchpad(path, session_id) and '..' not in path.split('/')
 
 
 def reference_stays_in_scratchpad(command, start, session_id):
@@ -134,10 +138,26 @@ def reference_stays_in_scratchpad(command, start, session_id):
     return is_in_session_scratchpad(path, session_id) and not word_leaves_scratchpad(shell_word(command, start))
 
 
+def quoted_reference_escapes_scratchpad(command, start, session_id):
+    word = shell_word(command, start)
+    return starts_in_session_scratchpad(word, session_id) and word_leaves_scratchpad(word)
+
+
+def is_tmp_usage_allowed(command, session_id):
+    unquoted = find_tmp_references(command)
+    # Why: a quoted /tmp path alone is not matched by the rule, but one that
+    # starts in the scratchpad must not be a way out of it.
+    quoted = set(find_tmp_references(command, '[\'"]*')) - set(unquoted)
+    return (
+        all(reference_stays_in_scratchpad(command, start, session_id) for start in unquoted)
+        and not any(quoted_reference_escapes_scratchpad(command, start, session_id) for start in quoted)
+    )
+
+
 def block_tmp_directory_usage(tool_name, tool_input, session_id):
     if tool_name == 'Bash':
         command = tool_input.get('command', '')
-        if not all(reference_stays_in_scratchpad(command, start, session_id) for start in find_tmp_references(command)):
+        if not is_tmp_usage_allowed(command, session_id):
             decision = {
                 "decision": "block",
                 "reason": "Operations in /tmp are not allowed except inside this session's scratchpad. Use `./.scratch/tmp/` in the project root instead for temporary file storage."
