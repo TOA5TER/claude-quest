@@ -64,24 +64,62 @@ def block_rm_rf_command(tool_name, tool_input):
             sys.exit(1)
 
 
-def find_tmp_paths(command):
+def find_tmp_references(command):
     tmp_patterns = [
-        r'\s+/tmp/',
-        r'^/tmp/',
-        r'[=>]/tmp/',
-        r'--tmpdir[=\s]/tmp',
-        r'TMPDIR=/tmp',
-        r'\$TMPDIR.*=/tmp',
+        r'\s+[\'"]*/tmp/',
+        r'^[\'"]*/tmp/',
+        r'[=>][\'"]*/tmp/',
+        r'--tmpdir[=\s][\'"]*/tmp',
+        r'TMPDIR=[\'"]*/tmp',
+        r'\$TMPDIR.*=[\'"]*/tmp',
     ]
     # Why: a plain scan lets a greedy match such as `\$TMPDIR.*=/tmp` swallow an
     # earlier reference, so each /tmp is tested as the end of a match instead.
     anchored = [re.compile(rf'(?:{pattern})\Z') for pattern in tmp_patterns]
-    paths = []
+    starts = []
     for occurrence in re.finditer('/tmp', command):
         start, end = occurrence.span()
         if any(p.search(command, 0, stop) for p in anchored for stop in (end, end + 1)):
-            paths.append(re.match(r'[^\s\'";&|)]*', command[start:]).group())
-    return paths
+            starts.append(start)
+    return starts
+
+
+def shell_word(command, start):
+    single = double = backtick = escaped = False
+    for c in command[:start]:
+        if escaped:
+            escaped = False
+        elif c == '\\' and not single:
+            escaped = True
+        elif c == "'" and not double:
+            single = not single
+        elif c == '"' and not single:
+            double = not double
+        elif c == '`' and not single:
+            backtick = not backtick
+    in_backtick = backtick
+    word = ''
+    for c in command[start:]:
+        if c == "'" and not double:
+            single = not single
+        elif c == '"' and not single:
+            double = not double
+        elif single or double:
+            word += c
+        elif c.isspace() or c in ';&|()<>' or (c == '`' and in_backtick):
+            break
+        else:
+            word += c
+    return word
+
+
+def word_leaves_scratchpad(word):
+    segments = word.split('/')
+    return (
+        '..' in segments
+        or any(c in word for c in '\\$`{')
+        or any(s.startswith('.') and any(c in s for c in '*?[') for s in segments)
+    )
 
 
 def is_in_session_scratchpad(path, session_id):
@@ -91,10 +129,15 @@ def is_in_session_scratchpad(path, session_id):
     return re.fullmatch(scratchpad, path) is not None
 
 
+def reference_stays_in_scratchpad(command, start, session_id):
+    path = re.match(r'[^\s\'";&|)]*', command[start:]).group()
+    return is_in_session_scratchpad(path, session_id) and not word_leaves_scratchpad(shell_word(command, start))
+
+
 def block_tmp_directory_usage(tool_name, tool_input, session_id):
     if tool_name == 'Bash':
         command = tool_input.get('command', '')
-        if any(not is_in_session_scratchpad(path, session_id) for path in find_tmp_paths(command)):
+        if not all(reference_stays_in_scratchpad(command, start, session_id) for start in find_tmp_references(command)):
             decision = {
                 "decision": "block",
                 "reason": "Operations in /tmp are not allowed except inside this session's scratchpad. Use `./.scratch/tmp/` in the project root instead for temporary file storage."

@@ -107,6 +107,9 @@ def test_second_reference_after_delimiter_blocked(delimiter, capsys):
     "mktemp --tmpdir=/tmp",
     "TMPDIR=/tmp pytest",
     "$TMPDIR_X=/tmp",
+    'cat "/tmp/x"',
+    "cat '/tmp/x'",
+    'X="/tmp/x"',
     f"ls /tmp/claude-{UID}/-home-user-proj/00000000-0000-0000-0000-000000000000/scratchpad/f",
     f"ls /tmp/claude-{UID + 1}/-home-user-proj/{SID}/scratchpad/f",
     f"ls /tmp/claude-{UID}/{SID}/scratchpad/f",
@@ -131,6 +134,41 @@ def test_other_tmp_use_blocked(command, capsys):
 ])
 def test_mixed_references_blocked(command, capsys):
     assert_blocked(command, capsys)
+
+
+@pytest.mark.parametrize("command", [
+    f'cat "{PAD}"/../../../../x',
+    f"cat {PAD}'/../../../../x'",
+    f"cat {PAD}/\\.\\./\\.\\./x",
+    f"ls {PAD}/$(echo ..)/x",
+    f"ls {PAD}/..>out",
+    f"cat {PAD}/{{..,a}}/{{..,a}}/x",
+    f'cat "{PAD}/a b/../../../../../x"',
+    f'{PAD}/"a b"/../../..',
+    f"ls {PAD}/$UP/x",
+    f"ls {PAD}/.*/x",
+    f"ls {PAD}/`echo ..`/x",
+    f'echo \\" ; cat "{PAD}/a b/../../x"',
+])
+def test_shell_expansion_out_of_scratchpad_blocked(command, capsys):
+    assert_blocked(command, capsys)
+
+
+@pytest.mark.parametrize("command", [
+    f'cat "{PAD}/out.txt"',
+    f"cat '{PAD}/out.txt'",
+    f'cat "{PAD}/a b/c.txt"',
+    f"cat {PAD}/'a b'/c.txt",
+    f"ls {PAD}/*.log",
+    f"ls {PAD}/.hidden",
+    f"echo $(cat {PAD}/a)",
+    f"echo `cat {PAD}/a`",
+    f"echo hi >{PAD}/out",
+    f'x="{PAD}" && cd ..',
+    f"cat > {PAD}/out <<'EOF'\nit's here\nEOF",
+])
+def test_scratchpad_shell_words_allowed(command, capsys):
+    assert run_check(command, capsys) is None
 
 
 @pytest.mark.parametrize("session_id", [".*", "[0-9a-f-]+", "(", "a|b"])
