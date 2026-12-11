@@ -123,7 +123,7 @@ def word_leaves_scratchpad(word):
 
 
 def starts_in_session_scratchpad(path, session_id):
-    if not session_id or not hasattr(os, 'getuid'):
+    if not isinstance(session_id, str) or not session_id or not hasattr(os, 'getuid'):
         return False
     scratchpad = rf'/tmp/claude-{os.getuid()}/[^/]+/{re.escape(session_id)}/scratchpad(?:/|\Z)'
     return re.match(scratchpad, path) is not None
@@ -133,14 +133,24 @@ def is_in_session_scratchpad(path, session_id):
     return starts_in_session_scratchpad(path, session_id) and '..' not in path.split('/')
 
 
+def substitution_extends_path(command, start):
+    return '$(' in command[:start] and re.search(r'\)[\'"]*[/.\\$`{*?\[]', command[start:]) is not None
+
+
 def reference_stays_in_scratchpad(command, start, session_id):
     path = re.match(r'[^\s\'";&|)]*', command[start:]).group()
-    return is_in_session_scratchpad(path, session_id) and not word_leaves_scratchpad(shell_word(command, start))
+    return (
+        is_in_session_scratchpad(path, session_id)
+        and not word_leaves_scratchpad(shell_word(command, start))
+        and not substitution_extends_path(command, start)
+    )
 
 
 def quoted_reference_escapes_scratchpad(command, start, session_id):
     word = shell_word(command, start)
-    return starts_in_session_scratchpad(word, session_id) and word_leaves_scratchpad(word)
+    return starts_in_session_scratchpad(word, session_id) and (
+        word_leaves_scratchpad(word) or substitution_extends_path(command, start)
+    )
 
 
 def is_tmp_usage_allowed(command, session_id):

@@ -135,6 +135,11 @@ def test_mixed_references_blocked(command, capsys):
 
 @pytest.mark.parametrize("command", [
     f'cat "{PAD}"/../../../../x',
+    f"ls $(echo {PAD})/../../x",
+    f"ls $(echo {PAD} )/../../x",
+    f'ls "$(echo {PAD})"/../../x',
+    f'ls $(echo "{PAD}")/../../x',
+    f"ls $(echo $(echo {PAD}))/../../x",
     f'cat "{PAD}/../x"',
     f"cat {PAD}'/../../../../x'",
     f"cat {PAD}/\\.\\./\\.\\./x",
@@ -160,6 +165,8 @@ def test_shell_expansion_out_of_scratchpad_blocked(command, capsys):
     f"ls {PAD}/*.log",
     f"ls {PAD}/.hidden",
     f"echo $(cat {PAD}/a)",
+    f'echo "$(cat {PAD}/a)"',
+    f"echo $(date); cat {PAD}/a",
     f"echo `cat {PAD}/a`",
     f"echo hi >{PAD}/out",
     f'x="{PAD}" && cd ..',
@@ -169,7 +176,7 @@ def test_scratchpad_shell_words_allowed(command, capsys):
     assert run_check(command, capsys) is None
 
 
-@pytest.mark.parametrize("session_id", [".*", "[0-9a-f-]+", "(", "a|b"])
+@pytest.mark.parametrize("session_id", [".*", "[0-9a-f-]+", "(", "a|b", 5, ["x"]])
 def test_session_id_metacharacters_compared_literally(session_id, capsys):
     assert_blocked(f"ls {PAD}/f", capsys, session_id)
 
