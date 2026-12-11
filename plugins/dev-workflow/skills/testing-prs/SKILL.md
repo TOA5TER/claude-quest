@@ -275,9 +275,31 @@ For each scenario:
 1. Document the test step: what you're doing and expected outcome
 2. Execute the test (any local command against the PR's code runs in the worktree resolved per the Tester-Specific Rules above — never the primary checkout)
 3. Collect evidence: logs, API responses, screenshots, output
-4. Record: PASS or FAIL with specific details
+4. Record: PASS or FAIL with specific details (NOT RUN only for an unavailable browser, per "Deadlines" below)
 
-**During execution:** If you encounter any error — unexpected output, exception, wrong behavior, missing data — **stop and investigate it immediately.** Do not move on. Do not assume it is noise. Capture it as a failure with full evidence. The presence of an error means the test fails, even if the "main flow" looked okay.
+**During execution:** If you encounter any error — unexpected output, exception, wrong behavior, missing data — **stop and investigate it immediately.** Do not move on. Do not assume it is noise. Capture it as a failure with full evidence. The presence of an error means the test fails, even if the "main flow" looked okay. The one exception is an unavailable browser, which follows the browser rule under "Deadlines" below.
+
+### Deadlines: Installs, Background Commands and Browsers
+
+Every wait in a test run has a deadline.
+
+**Installs.** These apply to every install in the run, including worktree Project Setup.
+
+| Command | Wrap it in | Bash call timeout, at most |
+|---------|------------|----------------------------|
+| A browser install (`playwright install` in any form) | `timeout 180` | 200000 ms |
+| Any other install: anything that downloads or installs packages, dependencies, tools or system libraries, for example `npm ci`, `pip install`, `uv sync`, `poetry install`, `bundle install`, `apt-get install`, `npx playwright install-deps` | `timeout 600` | 620000 ms |
+
+**Background commands.** A command you started is in the background when it outlived its tool timeout, ends in `&`, or was started as a background task. Never wait on it with `sleep`, `wait` or a loop that does not re-read its state. Check it at most 30 seconds apart, and in each check read whether the process is alive, its exit code if it ended, and the last lines of its output.
+
+**Passed deadline.** When a background command passes its deadline (an install deadline above, or the browser budget below), stop that process and record the outcome with its last output line.
+
+**Unavailable browser.** When a scenario's first browser action fails (an MCP browser error such as "Browser is already in use", a missing executable, or a launch error), do not apply the open-ended "stop and investigate" rule:
+
+1. Make at most one recovery attempt: one retry of the MCP action, or one browser install under the browser install deadline.
+2. If the browser still fails, record the scenario as `not run: browser unavailable: <first error line>` no later than 5 minutes after that first failure, then go on to the next scenario.
+
+Never kill another session's browser process, delete a browser profile or its lock file, or delete a browser install directory to free a browser.
 
 ### Test Integrity
 
@@ -383,18 +405,18 @@ If Phase 5 produced **3 or more independent test failures** across different sub
 **Test round:** {R}
 
 ## Summary
-**{X}/{Y} tests passed**
+**{X}/{Y} tests passed, {N} not run**
 
 ## Test Results
 
 ### Happy Path
-- [PASS/FAIL] [test description] — evidence: [brief evidence summary]
+- [PASS/FAIL] [test description] — evidence: [brief evidence summary], or [NOT RUN] [test description] — not run: browser unavailable: [first error line]
 
 ### Error Scenarios
-- [PASS/FAIL] [test description] — evidence: [brief evidence summary]
+- [PASS/FAIL] [test description] — evidence: [brief evidence summary], or [NOT RUN] [test description] — not run: browser unavailable: [first error line]
 
 ### UX Verification
-- [PASS/FAIL] [test description] — evidence: [brief evidence summary]
+- [PASS/FAIL] [test description] — evidence: [brief evidence summary], or [NOT RUN] [test description] — not run: browser unavailable: [first error line]
 
 ### Test Integrity
 - [PASS/FAIL/N/A/not possible] revert-the-fix — command: [command], exit code: [n], evidence: [one line per test file: `<file> — merge-base: pass|fail, head: pass|fail`, then the first failing line at the merge-base]
@@ -420,11 +442,13 @@ If Phase 5 produced **3 or more independent test failures** across different sub
 
 **Test Integrity counting.** `PASS` and `FAIL` bullets count toward `{X}/{Y} tests passed`; `N/A` and `not possible` do not. A `FAIL` is also listed under `## Failures` with the `[Test: Test Integrity]` tag and makes the verdict REQUEST_CHANGES; `N/A` and `not possible` never block an APPROVE.
 
+**Not-run counting.** A scenario that did not run is listed in its report section with a `[NOT RUN]` marker, does not count toward `{X}/{Y} tests passed`, and is counted in the Summary's `{N} not run` (`0 not run` when every scenario ran). If an acceptance criterion has no scenario that ran, the recommendation is REQUEST CHANGES (verdict REQUEST_CHANGES), and `## Failures` lists that criterion with the `[Test: <section>]` tag of the report section holding its first not-run scenario, and text starting `not run: browser unavailable`.
+
 **Test round.** Set `{R}` to 1 plus the number of earlier reviews on the PR whose body starts with `## Test Report`. In a Local Mode or approval-only round, `{R}` is the N of the `test-round-N.md` note being written.
 
 **Review Precision.** Raised is the number of `## Failures` items carrying that row's tag in this report. Verifier-dropped is `n/a` in every row. Developer-disputed counts the items tagged `[Test: <section>]` in `## Disputed Findings` sections posted after the latest earlier test report by the trusted authors defined in `skills/reviewing-prs/SKILL.md` Re-Review Mode "Disputes" (PR conversation comments; in Local Mode and approval-only mode, the fix note for the previous test round), in the row of that section. Every row is always printed, with `0` where nothing was counted. The round line and the table live only in the report text; add no checkpoint field, file, label or PM field.
 
-**A successful dev deploy run on current HEAD is a necessary precondition for an APPROVE recommendation.** The recommendation may be APPROVE only if a dev deploy CI run reached conclusion `success` on the PR branch's current HEAD — either the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt and the report shows the verification command and output per the Dev Deploy CI Exemption section above) **and** all test scenarios passed. Missing, stale, or invalid developer evidence on a non-exempt repo, a deploy failure, a missing/unrunnable deploy CI on a non-exempt repo, a non-`success` deploy CI conclusion, a local-only deploy, or an exemption claim missing its verification line yields **REQUEST CHANGES** regardless of any local validation.
+**A successful dev deploy run on current HEAD is a necessary precondition for an APPROVE recommendation.** The recommendation may be APPROVE only if a dev deploy CI run reached conclusion `success` on the PR branch's current HEAD — either the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt and the report shows the verification command and output per the Dev Deploy CI Exemption section above) **and** all test scenarios that ran passed, with every acceptance criterion covered by at least one scenario that ran. Missing, stale, or invalid developer evidence on a non-exempt repo, a deploy failure, a missing/unrunnable deploy CI on a non-exempt repo, a non-`success` deploy CI conclusion, a local-only deploy, or an exemption claim missing its verification line yields **REQUEST CHANGES** regardless of any local validation.
 
 ---
 
@@ -448,8 +472,8 @@ gh api repos/{owner}/{repo}/pulls/{PR_NUMBER}/reviews -f event="REQUEST_CHANGES"
 ### Submit
 
 Submit formal GitHub review using the actual PR number:
-- **APPROVE** (`gh pr review {PR_NUMBER} --approve`) only if a dev deploy CI run concluded `success` on current HEAD — the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt with a verified exemption claim) **and** all tests pass
-- **REQUEST_CHANGES** (`gh pr review {PR_NUMBER} --request-changes`) if the dev deploy gate was not satisfied on a non-exempt repo (developer evidence missing, stale, or invalid, deploy failed, no runnable deploy CI, non-`success` conclusion, or local-only deploy), if an exemption claim is missing its verification line, **or** any test fails
+- **APPROVE** (`gh pr review {PR_NUMBER} --approve`) only if a dev deploy CI run concluded `success` on current HEAD — the validated reused developer run or a fresh tester run (or the repo is dev-deploy-CI-exempt with a verified exemption claim) **and** all tests that ran pass **and** every acceptance criterion has at least one scenario that ran
+- **REQUEST_CHANGES** (`gh pr review {PR_NUMBER} --request-changes`) if the dev deploy gate was not satisfied on a non-exempt repo (developer evidence missing, stale, or invalid, deploy failed, no runnable deploy CI, non-`success` conclusion, or local-only deploy), if an exemption claim is missing its verification line, **or** any test fails, **or** an acceptance criterion has no scenario that ran
 
 A successful dev deploy CI run is a precondition for both APPROVE and the `tested-in-dev` label below. Never APPROVE + `tested-in-dev` without it.
 
