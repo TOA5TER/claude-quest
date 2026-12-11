@@ -144,6 +144,11 @@ def test_session_id_with_metacharacters_matches_itself(capsys):
     assert_blocked(f"ls /tmp/claude-{UID}/-proj/aXXb/scratchpad/f", capsys, "a.+b")
 
 
+def test_platform_without_getuid_blocks(capsys, monkeypatch):
+    monkeypatch.delattr(hook.os, "getuid")
+    assert_blocked(f"ls {PAD}", capsys)
+
+
 def test_non_bash_tool_ignored():
     hook.block_tmp_directory_usage("Read", {"command": "ls /tmp/x"}, SID)
 

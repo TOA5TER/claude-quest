@@ -300,7 +300,6 @@ A timed-out non-browser install is not retried, and each scenario that depends o
 
 **Unavailable browser.** When a scenario's first browser action fails to launch or acquire the browser (an MCP browser error such as "Browser is already in use", a missing executable, or a launch error), do not apply the open-ended "stop and investigate" rule. A failure after the browser is running, such as a navigation error because the app is down, is not this case: that scenario is FAIL.
 
-
 1. Make at most one recovery attempt: one retry of the MCP action, or one browser install under the browser install deadline.
 2. If the browser still fails, record the scenario as `not run: browser unavailable: <first error line>` no later than 5 minutes after that first failure, then go on to the next scenario.
 
@@ -447,7 +446,7 @@ If Phase 5 produced **3 or more independent test failures** across different sub
 
 **Test Integrity counting.** `PASS` and `FAIL` bullets count toward `{X}/{Y} tests passed`; `N/A` and `not possible` do not. A `FAIL` is also listed under `## Failures` with the `[Test: Test Integrity]` tag and makes the verdict REQUEST_CHANGES; `N/A` and `not possible` never block an APPROVE.
 
-**Not-run counting.** A scenario that did not run is listed in its report section with a `[NOT RUN]` marker, does not count toward `{X}/{Y} tests passed`, and is counted in the Summary's `{N} not run` (`0 not run` when every scenario ran). If an acceptance criterion has no scenario that ran, the recommendation is REQUEST CHANGES (verdict REQUEST_CHANGES), and `## Failures` lists that criterion with the `[Test: <section>]` tag of the report section holding its first not-run scenario, and text starting `not run: browser unavailable`. When there are no story acceptance criteria, the PR description's expected behaviors are the criteria. APPROVE also requires at least one functional scenario (Happy Path, Error Scenarios or UX Verification) to have run, even when no criteria are stated.
+**Not-run counting.** A scenario that did not run is listed in its report section with a `[NOT RUN]` marker, does not count toward `{X}/{Y} tests passed`, and is counted in the Summary's `{N} not run` (`0 not run` when every scenario ran). If an acceptance criterion has no scenario that ran, the recommendation is REQUEST CHANGES (verdict REQUEST_CHANGES), and `## Failures` lists that criterion with the `[Test: <section>]` tag of the report section holding its first not-run scenario, and text starting `not run: browser unavailable`. A criterion that never had any scenario is instead listed there as having no scenario, with a `[Test: <section>]` tag naming the section that should have covered it. When there are no story acceptance criteria, the PR description's expected behaviors are the criteria. APPROVE also requires at least one functional scenario (Happy Path, Error Scenarios or UX Verification) to have run, even when no criteria are stated.
 
 **Test round.** Set `{R}` to 1 plus the number of earlier reviews on the PR whose body starts with `## Test Report`. In a Local Mode or approval-only round, `{R}` is the N of the `test-round-N.md` note being written.
 

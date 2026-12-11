@@ -85,7 +85,7 @@ def find_tmp_paths(command):
 
 
 def is_in_session_scratchpad(path, session_id):
-    if not session_id or '..' in path.split('/'):
+    if not session_id or not hasattr(os, 'getuid') or '..' in path.split('/'):
         return False
     scratchpad = rf'/tmp/claude-{os.getuid()}/[^/]+/{re.escape(session_id)}/scratchpad(?:/.*)?'
     return re.fullmatch(scratchpad, path) is not None

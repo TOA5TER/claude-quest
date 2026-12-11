@@ -68,6 +68,10 @@ accountability="$(awk '/^### Your Accountability as Tester$/{f=1;next} /^- \*\*I
 need "$accountability" "text above the error-is-a-failure rules" \
   "unavailable browser" "Deadlines" "NOT RUN" "no open-ended investigation" "recovery attempt" "not an intermittent FAIL"
 
+# Why: a criterion that never had a scenario has no not-run scenario to take a section tag or text from.
+need "$counting" "Not-run counting paragraph" \
+  "never had any scenario" "having no scenario" "section that should have covered it"
+
 # Why: with no stated criteria, "every criterion has a scenario that ran" is true even when nothing ran.
 need "$counting" "Not-run counting paragraph" \
   "no story acceptance criteria" "PR description's expected behaviors are the criteria" "at least one functional scenario"
