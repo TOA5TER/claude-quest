@@ -72,9 +72,9 @@ need "$accountability" "text above the error-is-a-failure rules" \
 need "$counting" "Not-run counting paragraph" \
   "never had any scenario" "having no scenario" "section that should have covered it"
 
-# Why: with no stated criteria, "every criterion has a scenario that ran" is true even when nothing ran.
+# Why: with no stated criteria, "every criterion has a scenario that ran" is vacuously true even when nothing ran.
 need "$counting" "Not-run counting paragraph" \
-  "no story acceptance criteria" "PR description's expected behaviors are the criteria" "at least one functional scenario"
+  "even when no criteria are stated" "at least one functional scenario"
 for line in "$(printf '%s\n' "$PHASE6" | grep -F -- 'necessary precondition for an APPROVE')" \
   "$(printf '%s\n' "$PHASE7" | grep -F -- '- **APPROVE**')"; do
   need "$line" "APPROVE condition" "at least one functional scenario"
