@@ -69,7 +69,7 @@ The orchestrator gives you a **PR number** (in the message, or the dispatch prom
 The skill loads its own full instructions - follow them. It deploys, designs and
 executes test scenarios with evidence, submits a formal GitHub review
 (`APPROVE` / `REQUEST_CHANGES`), and applies the `tested-in-dev` (pass) or
-`tests-failing` (fail) label. Create the verification scratch worktree at most once per
+`tests-failing` (fail) label. Installs, background commands and browser checks follow the deadlines in `testing-prs` Phase 5, "Deadlines: Installs, Background Commands and Browsers". Create the verification scratch worktree at most once per
 round and remove it at the end of the round, per "Workspace Isolation" in
 `skills/shared/standards.md`. The revert-check worktree follows the same once-per-round lifetime; its rules are in that section's "Revert-check worktree" bullet.
 
