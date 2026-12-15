@@ -21,25 +21,19 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+[ -n "$repo" ] || fail "--repo is required"
 [ -n "$branch" ] || fail "--branch is required"
 if [ -z "$porcelain_file" ]; then
-  [ -n "$repo" ] || fail "--repo is required"
   listing=$(git -C "$repo" worktree list --porcelain 2>&1) || fail "git worktree list failed: $listing"
 else
-  [ -r "$porcelain_file" ] || fail "cannot read porcelain file: $porcelain_file"
-  listing=$(cat "$porcelain_file")
+  [ -f "$porcelain_file" ] && [ -r "$porcelain_file" ] || fail "cannot read porcelain file: $porcelain_file"
+  listing=$(cat "$porcelain_file") || fail "cannot read porcelain file: $porcelain_file"
 fi
 
 printf '%s\n' "$listing" | awk -v want="refs/heads/$branch" '
-  function finish() {
-    if (n > 0 && held) {
-      if (n == 1) { print "primary" } else { print "linked " path }
-      found = 1
-      exit
-    }
-  }
-  /^worktree / { if (seen) finish(); seen = 1; n++; path = substr($0, 10); held = 0; next }
+  function emit() { if (n == 1) print "primary"; else print "linked " path }
+  /^worktree / { if (held) { emit(); found = 1; exit } n++; path = substr($0, 10); held = 0; next }
   /^branch / { if ($2 == want) held = 1; next }
-  END { if (!found) { if (seen && held) { if (n == 1) print "primary"; else print "linked " path } else print "absent" } }
+  END { if (!found) { if (held) emit(); else print "absent" } }
 '
 exit 0

@@ -83,9 +83,13 @@ rc=$?
 [ "$rc" -eq 2 ] || fail "missing porcelain file: exit $rc, expected 2"
 case "$out" in "error: "*) ;; *) fail "missing porcelain file: printed '$out', expected an error: line" ;; esac
 
-out="$(bash "$SCRIPT" --branch "$BRANCH" 2>&1)"
+out="$(bash "$SCRIPT" --branch "$BRANCH" --porcelain-file "$FIXTURES/absent.txt" 2>&1)"
 rc=$?
 [ "$rc" -eq 2 ] || fail "missing --repo: exit $rc, expected 2"
+
+out="$(bash "$SCRIPT" --repo /unused --branch "$BRANCH" --porcelain-file "$FIXTURES" 2>&1)"
+rc=$?
+[ "$rc" -eq 2 ] || fail "directory as porcelain file: exit $rc, expected 2"
 
 # T-3: the developer's story mode carries the pre-edit gate.
 story="$(region "$DEVELOPER" '^## Story mode' h2)"
@@ -103,8 +107,8 @@ done
 # T-5: the hand-off check reports where the branch is checked out, and row 2 acts on it.
 job4="$(between "$READER" '^\*\*4\. Hand-off check' '^\*\*6\. Push read')"
 expect_has "pr-state-reader job 4" "$job4" "checkout=<linked|primary|absent|unknown>" "scripts/worktree-state.sh"
-row2="$(grep -E '^\| 2 \|' "$FULL_CYCLE" | normalise)"
-expect_has "hand-off row 2" "$row2" "checkout=primary"
+row2_condition="$(grep -E '^\| 2 \|.*skipped-steps' "$FULL_CYCLE" | head -n 1 | awk -F'|' '{ print $3 }' | normalise)"
+expect_has "hand-off row 2 condition" "$row2_condition" "checkout=primary"
 
 # T-6: no checkout fallback in the primary checkout remains, and rework mode has the landing procedure.
 for f in "$DEVELOPER" "$STANDARDS" "$FULL_CYCLE"; do

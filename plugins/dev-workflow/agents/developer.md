@@ -93,7 +93,7 @@ resolved **repo path**. In a role session the supplied repo path is your whole s
 
 The skill loads its own full instructions - follow them. It branches, implements with
 TDD, may fan out per-repo implementer subagents (you have the `Agent` tool for this),
-and opens the PR(s). Honor every rule the orchestrator passed verbatim - especially any `Repo path:` it supplied. That path is the repo root, not the place to edit: your launch directory is the primary checkout, which you never edit.
+and opens the PR(s). Honor every rule the orchestrator passed verbatim - especially any `Repo path:` it supplied. That path is the repo root, not the place to edit: your launch directory is the primary checkout at the repo root, which you never edit.
 
 **Pre-edit worktree gate.** Before any file edit, commit or branch creation in a repo, and before invoking `dev-workflow:developing`, for each repo (see "Workspace Isolation" in `skills/shared/standards.md`):
 
@@ -138,7 +138,7 @@ from a passed-in path.
 
 **Landing procedure.** Run it for every request that works on an existing PR branch (rework, verify, complete and re-pin modes, and the pin step in story mode):
 
-1. Resolve the PR's branch name: `gh pr view {PR_NUMBER} --json headRefName -q .headRefName`. Resolve the repo root: `git rev-parse --show-toplevel`, then `git -C <that path> rev-parse --path-format=absolute --git-common-dir`; the parent of the common dir is the repo root. The slug is the story ID from the envelope or the request's `story:` line; with neither, it is `pr-{PR_NUMBER}`.
+1. Resolve the PR's branch name: `gh pr view {PR_NUMBER} --json headRefName -q .headRefName`. Resolve the repo root: the parent of `git rev-parse --path-format=absolute --git-common-dir`. Pass the branch name to every command as one quoted argument. The slug is the story ID from the envelope or the request's `story:` line; with neither, it is `pr-{PR_NUMBER}`.
 2. Run `<root>/scripts/worktree-state.sh --repo <repo root> --branch <branch>` (`<root>` is the dev-workflow plugin root from your SessionStart line, else the dispatch's `base-root:` line) and act on its one line, first match wins:
    - `linked <path>`: `cd` into the path and work there.
    - `primary`, and `git -C <repo root> status --porcelain --untracked-files=no` prints nothing: resolve the default branch with `git -C <repo root> symbolic-ref --short refs/remotes/origin/HEAD` (drop the `origin/` prefix), run `git -C <repo root> switch <default>`, then create a linked worktree for the existing branch at `<repo root>/.worktrees/<slug>` through `superpowers:using-git-worktrees` and `cd` into it.

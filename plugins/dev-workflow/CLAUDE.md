@@ -84,6 +84,7 @@ skills/
   notes-adapter/       # Notes storage adapters + interface spec
   shared/              # Shared protocol docs (standards, adapter-loading, context-compaction, dev-deploy, ...)
 scripts/
+  worktree-state.sh   # Read-only report of where a branch is checked out (primary, linked <path>, absent); used by the developer's worktree gate and landing procedure and by pr-state-reader job 4
   role-session.sh     # Launcher for role sessions: detached tmux sessions (launch, resume, list, status, send, respawn, suspend, stop)
 agents/                # Dedicated subagent types dispatched by full-cycle (one per pipeline role)
   spec-writer.md      # writing-specs; role session (relay mode), fresh relay dispatch, or autonomous dispatch (`mode: autonomous`)
