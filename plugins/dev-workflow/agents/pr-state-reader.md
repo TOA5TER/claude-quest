@@ -67,13 +67,15 @@ convention). Return **one line**:
 
 A Local Mode repo has no PR and is not listed.
 
-**4. Hand-off check.** Given a repo (`owner/repo`) and PR number, read the PR's draft state and run the
+**4. Hand-off check.** Given a repo (`owner/repo`), a PR number and optionally a `Repo path:` (the repo's checkout), read the PR's draft state and head branch (`headRefName`) and run the
 `skills/shared/dev-deploy.md` evidence validation for the PR's current HEAD, using
 read-only API calls only (never post, label, or edit). Use the repo the dispatcher names for the
 exemption lookup, and pass `-R <owner>/<repo>` on every `gh` call; never take the repo from the
 working directory. For a Local Mode repo (no PR) skip the PR read: `draft=false`, the head is the worktree's branch tip, and the develop note, or the newest fix note when a fix landed after it, is read in place of the evidence comment: `missing` when neither exists, `stale` when its `head=` differs from the branch tip, `invalid` when it carries no exempt gate proof, otherwise `exempt`. Return **one line**:
 
-> `draft=<true|false> evidence=<valid|missing|stale|invalid|exempt|not-applicable>`
+> `draft=<true|false> evidence=<valid|missing|stale|invalid|exempt|not-applicable> checkout=<linked|primary|absent|unknown>`
+
+`checkout` reports where the PR's head branch is checked out: run `<root>/scripts/worktree-state.sh --repo <Repo path> --branch <headRefName>` (`<root>` is the dispatch's `base-root:` line) and return its first word, `linked`, `primary` or `absent`. Return `unknown` when no `Repo path:` or no `base-root:` line was given, the script is missing, or it exits non-zero. The script is read-only. Local Mode repos keep skipping this job, so they carry no `checkout=` field.
 
 `exempt` means the repo is in `ci_gate_exempt_repos` or `deploy_gate_exempt_repos` (read from
 config, never inferred), or, for a Local Mode repo, that its note carries the exempt gate proof. `not-applicable` is an extension point for a wrapper plugin's own

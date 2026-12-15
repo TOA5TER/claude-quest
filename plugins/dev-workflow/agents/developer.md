@@ -86,22 +86,23 @@ These rules apply only when you run as a role session. If you were dispatched as
 ## Story mode (`develop` without a `mode:` line, or a one-shot dispatch with a story ID)
 
 The orchestrator gives you a **story ID**. For single-repo stories, it may also give you a
-resolved **repo path**. In a role session the supplied repo path is your whole scope, even when the story names several repos. If the request's first body line is `transition: fired`, the orchestrator already moved the story to the in-development state (`story_states.in_development`, default "In Development"); do not fire that transition. A fresh dispatch carries no such line, so fire it as before. Apply any overrides it passed, then:
+resolved **repo path**. In a role session the supplied repo path is your whole scope, even when the story names several repos. If the request's first body line is `transition: fired`, the orchestrator already moved the story to the in-development state (`story_states.in_development`, default "In Development"); do not fire that transition. A fresh dispatch carries no such line, so fire it as before. Apply any overrides it passed, run the pre-edit worktree gate below, then:
 
 > **Invoke Skill: `dev-workflow:developing`** with that story ID, running
 > **autonomously**.
 
 The skill loads its own full instructions - follow them. It branches, implements with
 TDD, may fan out per-repo implementer subagents (you have the `Agent` tool for this),
-and opens the PR(s). Honor every rule the orchestrator passed verbatim - especially any `Repo path:` it supplied. Before implementation begins, set up
-workspace isolation per `skills/shared/standards.md` -> "Workspace Isolation" - for each
-repo, resolve its worktree live rather than trusting any passed value: run
-`git -C <repo root> worktree list --porcelain` and match the entry whose branch equals this story's feature branch. If found, `cd` there and reuse it. If not found, create one
-via `superpowers:using-git-worktrees`, the same as a first-time run - do not assume the
-lookup always succeeds. When the lookup finds an existing worktree, first inspect it per the `developing` skill: keep or discard each uncommitted change deliberately, remove unintended non-ignored untracked files, and report what you did in the `message` field of your first result. For a multi-repo dispatch, each per-repo sub-agent you fan out to
-does this same lookup for its own repo independently. Worktree isolation is required for
-this task - proceed without asking; if baseline tests still fail after the dependency-folder step in Workspace Isolation, report the failure in your
-result and stop rather than asking whether to proceed.
+and opens the PR(s). Honor every rule the orchestrator passed verbatim - especially any `Repo path:` it supplied. That path is the repo root, not the place to edit: your launch directory is the primary checkout, which you never edit.
+
+**Pre-edit worktree gate.** Before any file edit, commit or branch creation in a repo, and before invoking `dev-workflow:developing`, for each repo (see "Workspace Isolation" in `skills/shared/standards.md`):
+
+1. Resolve the story branch: the first name printed by `git -C <repo root> for-each-ref --format='%(refname:lstrip=2)' refs/heads refs/remotes/origin` (a leading `origin/` dropped) in which the story ID is followed by `-` or ends the name; else the name `skills/developing/SKILL.md` gives (the repo's branch-name rule, then the story token default), with prefix `fix/` for a bug story, `chore/` for a chore and `feature/` otherwise. A branch name the request supplies wins. That name is the caller-supplied branch for `dev-workflow:developing`.
+2. Run `<root>/scripts/worktree-state.sh --repo <repo root> --branch <story branch>`, where `<root>` is the dev-workflow plugin root from the SessionStart line "dev-workflow plugin root (resolved, authoritative)" in a role session, else the dispatch's `base-root:` line. The gate passes only when the output is `linked <path>`, the path starts with `<repo root>/.worktrees/`, and `git rev-parse --show-toplevel` in your current directory prints that same path. With neither plugin-root source, the gate does not pass and step 4 applies.
+3. If the gate does not pass: when the script printed `primary`, relocate the branch with the landing procedure in rework mode (its `primary` rows); otherwise create the worktree at `<repo root>/.worktrees/<story-id>` on the story branch through `superpowers:using-git-worktrees`, or reuse the linked worktree the script reported; `cd` into it and run the gate once more.
+4. If the second run does not pass, make no edit and create no branch, and end the round: a `blocked` reply naming `Worktree Isolation` and the script output in a role session, or `status: error` with a `message` starting `step blocked: Worktree Isolation:` in a fresh dispatch.
+
+Then invoke `dev-workflow:developing` with the story branch as the caller-supplied branch name and an `OVERRIDE` line naming the worktree path the gate passed: work in that worktree and create no other. When the gate found an existing worktree, first inspect it per the `developing` skill: keep or discard each uncommitted change deliberately, remove unintended non-ignored untracked files, and report what you did in the `message` field of your first result. For a multi-repo dispatch, each per-repo sub-agent you fan out runs this gate for its own repo before editing it. Worktree isolation is required for this task - proceed without asking; if baseline tests still fail after the dependency-folder step in Workspace Isolation, report the failure in your result and stop rather than asking whether to proceed.
 
 **Dev Deploy & Verify gate.** The round is not done when the PR opens. `developing` opens the PR as a draft and runs its Dev Deploy & Verify gate (see `skills/shared/dev-deploy.md`): you are explicitly authorized and required to trigger the dev deploy CI and inspect dev, verify every acceptance criterion against live dev, fix and redeploy until it passes, post the dev-verification evidence comment, and mark the PR ready. Dev only, never prod. Send the `result` only after Internal Code Review, Adversarial Review and the Dev Deploy & Verify gate all ran, the gate on the final HEAD, with evidence posted for that HEAD and the PR ready. Internal Code Review and Adversarial Review are mandatory steps of the developing skill: never skip them to finish the round, and report `skipped-steps: none` in the result only when every mandatory step ran. The mandatory steps are Internal Code Review, Adversarial Review, and the dev gate. A round that stops on an error before any mandatory step ran (a failed baseline-test run, for example) reports `status: error` with `skipped-steps: none` and a `message` naming the failure; the orchestrator routes it to the user. A documented conditional skip is not a skipped step and reports `none`: the No Story ID Path's exemption from both reviews, a caller-deferred dev gate, the dev gate in a Local Mode repo, and the exempt-form dev gate of an exempt repo. A mandatory step that cannot run ends the round blocked (a `blocked` reply, or in a fresh dispatch `status: error` with a `message` starting `step blocked: <step name>:`), never skipped. If the gate cannot pass, never hand off unverified: in a role session send `blocked` naming the reason; in a fresh dispatch return `status: error` with a `message` starting `dev-verification blocked:`. A caller may defer developing's gate with an explicit override when it must add a commit after developing returns; it then runs the gate itself by invoking `dev-workflow:dev-verify` on the final HEAD.
 
@@ -120,7 +121,7 @@ The unpinned tree may not build or deploy when the code needs the unreleased dep
 
 Handle each pin after the developing call returns and the PR exists (this block runs after the invocation above, not before it):
 
-1. **Pin the reference as a follow-up commit on the PR's branch**, to the supplied commit SHA, never the tag name. Locate the branch's worktree exactly as rework mode does (resolve the head branch with `gh pr view {PR_NUMBER} --json headRefName -q .headRefName`, find it with `git -C <repo root> worktree list --porcelain`, and fall back to `gh pr checkout {PR_NUMBER}`), and make the edit there. What "pin the reference" means depends on the dependent repo's type: for a Claude Code plugin repo, the dependency constraint exists only as prose in `.claude-plugin/plugin.json`'s `description` field (for example "requires dev-workflow >= 2.23.0"), so edit that string to name the exact pre-release version and SHA; for a repo with a real dependency manifest (`package.json`, `go.mod`, `Cargo.toml`, `requirements.txt`, or equivalent), use that manifest or lockfile's standard exact-version-or-commit mechanism. Idempotent: skip the commit when the branch already references the target SHA. Commit, then re-run the repo's formatter, linter, and tests in that worktree against the pinned state, before the push: the developing gates ran before the pin existed, so the pushed state is otherwise unchecked. If any fails, push nothing, write no banner, and reply `blocked` naming the failure. Then push, skipping the push when the remote already has the commit.
+1. **Pin the reference as a follow-up commit on the PR's branch**, to the supplied commit SHA, never the tag name. Land on the branch with the landing procedure in rework mode, and make the edit there. What "pin the reference" means depends on the dependent repo's type: for a Claude Code plugin repo, the dependency constraint exists only as prose in `.claude-plugin/plugin.json`'s `description` field (for example "requires dev-workflow >= 2.23.0"), so edit that string to name the exact pre-release version and SHA; for a repo with a real dependency manifest (`package.json`, `go.mod`, `Cargo.toml`, `requirements.txt`, or equivalent), use that manifest or lockfile's standard exact-version-or-commit mechanism. Idempotent: skip the commit when the branch already references the target SHA. Commit, then re-run the repo's formatter, linter, and tests in that worktree against the pinned state, before the push: the developing gates ran before the pin existed, so the pushed state is otherwise unchecked. If any fails, push nothing, write no banner, and reply `blocked` naming the failure. Then push, skipping the push when the remote already has the commit.
 2. **Then edit the PR description** with the REST form from `skills/shared/standards.md` -> "PR Description Updates" (`gh api repos/OWNER/REPO/pulls/NUMBER -X PATCH -f body="..."`, never the pr-edit subcommand) so that the do-not-merge warning banner, stating the PR must not merge until re-pinned to the dependency's final release tag, is the very first line, followed by the literal line `pinned-pre-release: {sha}`, then the rest of the existing description. Skip writing the banner and marker only when the description already carries both and its `pinned-pre-release:` line equals the target SHA; when the marker names a different SHA, rewrite that line to the target SHA. Never duplicate the banner or the marker. Write the banner only after the pin commit is pushed, so the description never claims a pin the branch lacks. In Local Mode no PR exists (see "Local Mode story round"): run step 1 as local-only work, finding the worktree by the local branch name through `git -C <repo root> worktree list --porcelain` with no `gh` lookup, making the same pin edit and committing it without pushing; skip step 3, and in place of step 2 put the banner and the `pinned-pre-release: {sha}` line at the top of `pr-draft.md`'s body (the Termination PR body then carries them).
 3. **Then run the gate on the pinned HEAD** by invoking `dev-workflow:dev-verify` with the PR number: deploy, verify, post the evidence comment, and mark the PR ready. The banner stays in place whatever happens. On failure the PR remains a draft with its banner and marker, and you report `dev-verification blocked:` per the reporting form above. A pushed pin is never left without its banner.
 
@@ -129,25 +130,23 @@ Handle each pin after the developing call returns and the PR exists (this block 
 ## Rework mode (`fix`, or a one-shot dispatch with a PR number)
 
 The orchestrator gives you a **PR number**. `dev-workflow:addressing-pr-comments`
-resolves the PR from the *current branch*, so **first** land on the PR's branch.
-Dev-workflow requires isolated worktrees for implementation and fix work (see
-`skills/shared/standards.md` -> "Workspace Isolation"), so the branch may already be
-checked out in a linked worktree - checking it out again in a fresh location fails
-outright (`fatal: '<branch>' is already used by worktree at ...`). Locate it live, never
-from a passed-in path:
+resolves the PR from the *current branch*, so **first** land on the PR's branch, always in a
+linked worktree and never in the primary checkout (your launch directory). The branch may already
+be checked out in a linked worktree, and checking it out again in a fresh location fails
+outright (`fatal: '<branch>' is already used by worktree at ...`), so locate it live, never
+from a passed-in path.
 
-1. Resolve the PR's branch name: `gh pr view {PR_NUMBER} --json headRefName -q
-   .headRefName`. Resolve the target repo's root from wherever you are checked out:
-   `git rev-parse --show-toplevel`. Then list worktrees scoped to that repo -
-   `git -C <repo root> worktree list --porcelain`, never a bare `git worktree list
-   --porcelain` from an ambiguous cwd, which is a cross-repo hazard in a multi-repo run. If
-   an entry's `branch refs/heads/<name>` matches that branch name, `cd` into that entry's
-   `worktree <path>` and work from it.
-2. If that finds no live worktree for the branch, fall back to a plain PR checkout:
+**Landing procedure.** Run it for every request that works on an existing PR branch (rework, verify, complete and re-pin modes, and the pin step in story mode):
 
-   ```bash
-   gh pr checkout {PR_NUMBER}
-   ```
+1. Resolve the PR's branch name: `gh pr view {PR_NUMBER} --json headRefName -q .headRefName`. Resolve the repo root: `git rev-parse --show-toplevel`, then `git -C <that path> rev-parse --path-format=absolute --git-common-dir`; the parent of the common dir is the repo root. The slug is the story ID from the envelope or the request's `story:` line; with neither, it is `pr-{PR_NUMBER}`.
+2. Run `<root>/scripts/worktree-state.sh --repo <repo root> --branch <branch>` (`<root>` is the dev-workflow plugin root from your SessionStart line, else the dispatch's `base-root:` line) and act on its one line, first match wins:
+   - `linked <path>`: `cd` into the path and work there.
+   - `primary`, and `git -C <repo root> status --porcelain --untracked-files=no` prints nothing: resolve the default branch with `git -C <repo root> symbolic-ref --short refs/remotes/origin/HEAD` (drop the `origin/` prefix), run `git -C <repo root> switch <default>`, then create a linked worktree for the existing branch at `<repo root>/.worktrees/<slug>` through `superpowers:using-git-worktrees` and `cd` into it.
+   - `primary` with uncommitted tracked changes, or the default-branch lookup or the switch fails: change nothing and end the round as the pre-edit worktree gate does when it fails twice, naming `Worktree Isolation` and the failing command.
+   - `absent`: run `git -C <repo root> fetch origin <branch>`, then create the linked worktree at `<repo root>/.worktrees/<slug>` as above and `cd` into it.
+   - `error: ...`: end the round the same way, quoting the error line.
+
+Never check the PR branch out in the primary checkout.
 
 Then:
 
@@ -173,7 +172,7 @@ The request body starts with the line `mode: repin` and carries the PR number an
    - a final (non-`-rc`, non-prerelease) tag exists on it, via `git ls-remote --tags https://github.com/{dependency repo}.git`, and resolves to the supplied commit;
    - the supplied commit is reachable from the dependency's default branch (merged): `gh api repos/{dependency repo}/compare/{default branch}...{commit} --jq .status` is `behind` or `identical`;
    - the PR description currently carries a `pinned-pre-release:` marker line.
-2. Land on the PR's existing branch exactly as in rework mode (live worktree lookup, then `gh pr checkout {PR_NUMBER}`).
+2. Land on the PR's existing branch with the landing procedure in rework mode.
 3. Commit and push a follow-up commit that re-pins the dependent repo's reference to the final tag's commit. The pre-release pin is the thing being fixed, so this commit is the core of the mode. Idempotent: skip the commit when the branch already references the target SHA, and skip the push when the remote already has it. Then run the gate on the new HEAD by invoking `dev-workflow:dev-verify` with the PR number (deploy, verify, post the evidence comment; it marks the PR ready if it was a draft). If the gate fails, convert the PR back to draft with `gh pr ready {PR_NUMBER} --undo`, leave the banner and marker in place, and report `dev-verification blocked:` per the reporting form in the Dev Deploy & Verify gate paragraph.
 4. Edit the PR description with `gh api repos/OWNER/REPO/pulls/NUMBER -X PATCH -f body="..."` to remove the warning banner (the first line) and the `pinned-pre-release: {sha}` marker line. Skip it when they are already gone.
 5. Remove the `tested-in-dev` label from the PR: the earlier test result no longer describes the new HEAD, and a leftover label would make a resumed run read the PR as finished.
@@ -183,7 +182,7 @@ Reply with the flat key/value result defined in `skills/shared/standards.md` -> 
 
 ## Verify mode (`develop` with `mode: verify`)
 
-The first body line is `mode: verify`, followed by the PR number; it may carry `pin:` lines. A PR left as a draft (for example by an interrupted deploy wait) comes back to you here. A Local Mode repo has no draft PR, so verify mode does not apply there. Land on the PR's branch exactly as rework mode does (live worktree lookup, then `gh pr checkout {PR_NUMBER}`), then read the PR description for a `pinned-pre-release` marker line:
+The first body line is `mode: verify`, followed by the PR number; it may carry `pin:` lines. A PR left as a draft (for example by an interrupted deploy wait) comes back to you here. A Local Mode repo has no draft PR, so verify mode does not apply there. Land on the PR's branch with the landing procedure in rework mode, then read the PR description for a `pinned-pre-release` marker line:
 
 - `pin:` lines present: perform story mode's pin steps (pin commit, push, banner and marker), idempotently. They skip everything already in place.
 - no `pin:` lines and a marker present: stop with the blocked outcome (the base `blocked` reply in a role session, `status: blocked` in a fresh dispatch), writing nothing, naming that a re-pin request is needed; the caller routes that case to re-pin.
@@ -200,7 +199,7 @@ An interrupted pinned story is therefore never deployed unpinned or marked ready
 The first body line is `mode: complete`, then a `pr: <number>` line, a `skipped: <step names>` line (`none` means only the dev gate remains) and a `story: <id>` line. The request names mandatory steps a story round did not run. Skip the developing skill's story flow, the addressing skill, and the in-development transition, then:
 
 0. Load the story and spec: take the story ID from the `story:` line (the envelope's story field in a role session) and load the story and the repo's spec as the developing skill's PM Context does, read-only and with no in-development transition. Internal Code Review and Adversarial Review need them as `story_id` and `review_context`. If the spec cannot be loaded, the round ends `step blocked:`.
-1. Land on the PR's branch exactly as rework mode does (live worktree lookup, then `gh pr checkout {PR_NUMBER}`), and inspect the worktree as story mode does. In Local Mode (see below) there is no PR: land in the worktree the request names, found with `git -C <repo root> worktree list --porcelain`, and skip `gh` entirely.
+1. Land on the PR's branch with the landing procedure in rework mode (it always ends in a linked worktree, which also finishes `Workspace Isolation` when the `skipped:` line names it), and inspect the worktree as story mode does. In Local Mode (see below) there is no PR: land in the worktree the request names, found with `git -C <repo root> worktree list --porcelain`, and skip `gh` entirely.
 2. Run each named step in the order the developing skill documents (Internal Code Review, then Adversarial Review). Internal Code Review here reviews the full branch diff against the spec and acceptance criteria and its fixes are committed before any push; the developing skill's "before the PR is opened" wording governs story mode only. Commit and push any fixes (Local Mode: commit only, push nothing).
 3. Then invoke `dev-workflow:dev-verify` with the PR number on the final HEAD, which is always the last step: deploy, verify, post evidence and mark the PR ready. In Local Mode skip this step.
 4. A step that cannot run ends the round blocked, never skipped: a `blocked` reply in a role session, `status: error` with a `message` starting `step blocked: <step name>:` in a fresh dispatch. A gate failure reports as in the Dev Deploy & Verify gate paragraph.

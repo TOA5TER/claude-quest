@@ -35,7 +35,7 @@ A wrapper plugin's agents replace the base agents by `subagent_type`, so they re
 
 A wrapper agent that applies a base agent section reads it from `<root>/agents/<role>.md`, taking `<root>` from the session-start line "dev-workflow plugin root (resolved, authoritative)" in a role session, else from the dispatch prompt's `base-root:` line. Orchestrating skills put that line on every Agent-tool dispatch: the plugin root is the parent of the parent of the dispatching skill's base directory (the "Base directory for this skill" line shown when the skill loads), and the dispatch prompt ends with `base-root: <that absolute path>`.
 
-With neither source, a worker replies `blocked` with `kind: stop` (a fresh dispatch returns `status: blocked`) naming the missing base root, and a pr-state-reader returns the one line `error: base-root missing`, which the orchestrator treats as a failed read. Base agents ignore the `base-root:` line.
+With neither source, a worker replies `blocked` with `kind: stop` (a fresh dispatch returns `status: blocked`) naming the missing base root, and a pr-state-reader returns the one line `error: base-root missing`, which the orchestrator treats as a failed read. Base agents ignore the `base-root:` line except to locate `scripts/worktree-state.sh`.
 
 ---
 
