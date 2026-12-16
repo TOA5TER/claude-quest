@@ -1,0 +1,11 @@
+worktree /repo
+HEAD 1111111111111111111111111111111111111111
+branch refs/heads/main
+
+worktree /repo/.worktrees/one
+HEAD 2222222222222222222222222222222222222222
+detached
+
+worktree /repo/.worktrees/two
+HEAD 3333333333333333333333333333333333333333
+branch refs/heads/other-two

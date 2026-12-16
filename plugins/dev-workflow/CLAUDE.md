@@ -84,6 +84,7 @@ skills/
   notes-adapter/       # Notes storage adapters + interface spec
   shared/              # Shared protocol docs (standards, adapter-loading, context-compaction, dev-deploy, ...)
 scripts/
+  worktree-state.sh   # Read-only report of where a branch is checked out (primary, linked <path>, absent); used by the developer's worktree gate and landing procedure and by pr-state-reader job 4
   role-session.sh     # Launcher for role sessions: detached tmux sessions (launch, resume, list, status, send, respawn, suspend, stop)
 agents/                # Dedicated subagent types dispatched by full-cycle (one per pipeline role)
   spec-writer.md      # writing-specs; role session (relay mode), fresh relay dispatch, or autonomous dispatch (`mode: autonomous`)
@@ -122,6 +123,7 @@ Content is mostly Markdown skill definitions, plus a small number of static asse
 - `bash tests/test_review_verification.sh` — after touching Phases 5 to 6 of skills/reviewing-prs/SKILL.md or any file under skills/subagents/
 - `bash tests/test_test_integrity.sh` — after touching the Test Integrity, precision or dispute wording of `skills/testing-prs/SKILL.md`, `skills/reviewing-prs/SKILL.md`, `skills/addressing-pr-comments/SKILL.md`, `skills/shared/local-mode.md`, the Workspace Isolation section of `skills/shared/standards.md`, `agents/reviewer.md`, `agents/tester.md`, or the README's Review Precision section
 - `bash tests/test_local_mode.sh` — after touching `skills/shared/local-mode.md`, `skills/shared/pre-release-pin.md`, the Local Mode section of `skills/full-cycle/SKILL.md`, the `base-root:` dispatch rule in `skills/full-cycle/SKILL.md`, or the Local Mode and pin sections of `agents/developer.md` and `agents/pr-state-reader.md`
+- `bash tests/test_worktree_isolation.sh` — after touching the pre-edit worktree gate or landing procedure in `agents/developer.md`, the develop template or Develop scope wording, job 4 of `agents/pr-state-reader.md`, or `scripts/worktree-state.sh`
 - `bash tests/test_toiling_copy_control.sh` — after touching `skills/toiling/SKILL.md` or `skills/toiling/copy-control.html`
 - `bash tests/test_mandatory_steps.sh` — after touching the mandatory-step, `skipped-steps`, `mode: complete` or hand-off decision wording in `skills/developing/SKILL.md`, `agents/developer.md`, `skills/shared/standards.md`, `skills/shared/role-sessions.md`, `skills/shared/context-compaction.md`, `skills/full-cycle/SKILL.md` or `skills/toiling/SKILL.md`
 - `bash tests/test_user_wait_marker.sh` — after touching the User Waits wording or a pointer to it in `skills/full-cycle/SKILL.md`, or the needs-user marker wording in the attention-hub README or client
